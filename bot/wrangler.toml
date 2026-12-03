@@ -1,0 +1,13 @@
+name = "marineserver-bot"
+main = "worker.js"
+compatibility_date = "2026-11-01"
+workers_dev = true
+
+[triggers]
+crons = ["0 9 * * *"]   # 14:30 IST: the daily German reel
+
+[vars]
+REPO = "raphael-lascade/marineserver"
+
+[observability]
+enabled = true

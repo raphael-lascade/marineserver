@@ -1,0 +1,119 @@
+name: german reel
+# The daily German reel for @marineblick (test, 2026-12-03). The engine and stage instructions live in the private repo
+# marineserver-kit (checked out with a deploy key). One workflow, three modes:
+#   daily   → research → script → Christoph voice → film → sound → render → review → preview to Telegram (👍 / ✏️)
+#   fix     → the user's notes from Telegram, applied to the reel of run <run_id>, new preview
+#   approve → the reel of run <run_id> goes to the Posting Hub (mr-de); postman posts it at 23:30 IST
+# fix and approve are started by the Telegram bot worker (bot/); daily by the clock, with the cron below as backup.
+on:
+  schedule:
+    - cron: '7 9 * * *'          # 14:37 IST backup; the Cloudflare clock starts it at 14:30
+  workflow_dispatch:
+    inputs:
+      mode: { description: 'daily | fix | approve', default: daily, type: string }
+      run_id: { description: 'fix/approve: the run that made the reel', required: false, type: string }
+      slug: { description: 'fix/approve: the reel slug', required: false, type: string }
+      notes: { description: 'fix: the user''s notes', required: false, type: string }
+
+permissions:
+  actions: read                  # download the reel artifact of an earlier run
+  contents: read
+
+concurrency:                   # one run per mode at a time (a 👍 doesn't wait behind today's 3-hour build)
+  group: german-reel-${{ inputs.mode || 'daily' }}
+  cancel-in-progress: false
+
+env:
+  MODE: ${{ inputs.mode || 'daily' }}
+  SLUG: ${{ inputs.slug }}
+
+jobs:
+  reel:
+    runs-on: ubuntu-latest
+    timeout-minutes: 330
+    steps:
+      - name: Kit (private)
+        uses: actions/checkout@v4
+        with:
+          repository: raphael-lascade/marineserver-kit
+          ssh-key: ${{ secrets.KIT_DEPLOY_KEY }}
+          path: kit
+
+      - name: Tools
+        if: env.MODE != 'approve'
+        working-directory: kit
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg fonts-dejavu > /dev/null
+          npm i -g @anthropic-ai/claude-code > /dev/null 2>&1
+          npm i > /dev/null 2>&1 && npx playwright install --with-deps chromium > /dev/null 2>&1
+          pip install -q numpy soundfile edge-tts
+          claude --version
+
+      - name: The reel from the earlier run
+        if: env.MODE != 'daily'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_ID: ${{ inputs.run_id }}
+        run: |
+          [[ "$SLUG" =~ ^[a-z0-9]+-de$ && "$RUN_ID" =~ ^[0-9]+$ ]] || { echo "bad slug or run id"; exit 1; }
+          gh run download "$RUN_ID" -R "$GITHUB_REPOSITORY" -n "reel-$SLUG" -D "kit/work/$SLUG"
+
+      - name: The user's notes
+        if: env.MODE == 'fix'
+        env:
+          NOTES: ${{ inputs.notes }}
+        run: printf '\n--- %s\n%s\n' "$(date -u +%F' '%H:%M)" "$NOTES" >> "kit/work/$SLUG/auto/feedback.txt"
+
+      - name: Run (${{ env.MODE }})
+        working-directory: kit
+        env:
+          CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          TG_TOKEN: ${{ secrets.TG_TOKEN }}
+          TG_CHAT: ${{ secrets.TG_CHAT }}
+          POSTQUEUE_URL: ${{ secrets.POSTQUEUE_URL }}
+          POSTQUEUE_KEY: ${{ secrets.POSTQUEUE_KEY }}
+        run: python3 -u orchestrate.py "$MODE" $SLUG
+
+      - name: Which reel
+        if: always()
+        run: |
+          s="$SLUG"; [ -z "$s" ] && [ -f kit/work/today.json ] && s=$(python3 -c "import json;print(json.load(open('kit/work/today.json'))['reel']['slug'])")
+          echo "REEL=$s" >> "$GITHUB_ENV"; rm -rf "kit/work/$s/film/frames"
+
+      - name: Keep the reel for 👍 / ✏️
+        if: always() && env.REEL != '' && env.MODE != 'approve'
+        uses: actions/upload-artifact@v4
+        with:
+          name: reel-${{ env.REEL }}
+          path: kit/work/${{ env.REEL }}
+          retention-days: 30
+          include-hidden-files: true
+
+      - name: Logs (encrypted; the repo is public)
+        if: always()
+        env:
+          LOG_KEY: ${{ secrets.LOG_KEY }}
+        run: |
+          mkdir -p kit/work/logs && tar czf - -C kit/work logs | openssl enc -aes-256-cbc -pbkdf2 -salt -pass env:LOG_KEY -out logs.tgz.enc
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: logs-${{ env.MODE }}-${{ github.run_id }}
+          path: logs.tgz.enc
+          retention-days: 14
+
+      - name: Save history
+        if: success() && env.MODE == 'approve'
+        working-directory: kit
+        run: |
+          git config user.name "marineserver"; git config user.email "actions@users.noreply.github.com"
+          git add history.json && git commit -q -m "history: $SLUG approved" && git push -q
+
+      - name: Tell Telegram it broke
+        if: failure()
+        env:
+          TG_TOKEN: ${{ secrets.TG_TOKEN }}
+          TG_CHAT: ${{ secrets.TG_CHAT }}
+        run: |
+          python3 kit/tg.py say "⛔ German reel workflow ($MODE ${SLUG:-$REEL}) failed. Run: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}" || true
