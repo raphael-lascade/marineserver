@@ -1,0 +1,10 @@
+.env
+*.token
+*_token*
+secrets/
+work/
+out/
+node_modules/
+__pycache__/
+.wrangler/
+.dev.vars
