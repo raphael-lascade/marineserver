@@ -18,7 +18,8 @@ jobs:
       - name: Claude sign-in
         env:
           CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
-        run: claude -p "Reply with exactly: claude works on github" --model haiku
+        run: |
+          claude -p "Reply with exactly: claude works on github" --model haiku
       - name: German voice
         run: |
           edge-tts --voice de-DE-ChristophNeural --text "Dieses Schiff ist vierhundert Meter lang. Und trotzdem kann es nicht bremsen." --write-media voice.mp3
