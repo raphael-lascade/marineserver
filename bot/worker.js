@@ -1,5 +1,5 @@
 // marineserver-bot (Cloudflare Worker): the clock and the Telegram buttons for the German reels.
-//  - cron 09:00 UTC (14:30 IST): starts the "german reel" workflow (mode daily).
+//  - cron 09:00 UTC (14:30 IST): starts the "german reel" workflow (mode daily); 09:20 UTC retries if it didn't start.
 //  - Telegram webhook (POST /tg, checked with TG_SECRET): only the user's chat (TG_CHAT) counts.
 //      👍 ok:<run>:<slug>   → removes the buttons, starts mode approve (Posting Hub mr-de)
 //      ✏️ fix:<run>:<slug>  → asks for the notes as a reply to that message
@@ -15,6 +15,15 @@ async function dispatch(env, inputs) {
     body: JSON.stringify({ ref: 'main', inputs }),
   });
   if (r.status !== 204) throw new Error(`GitHub ${r.status}: ${(await r.text()).slice(0, 200)}`);
+}
+
+async function startedToday(env) {
+  const day = new Date().toISOString().slice(0, 10);
+  const r = await fetch(`https://api.github.com/repos/${env.REPO}/actions/workflows/${WF}/runs?created=%3E%3D${day}&per_page=50`, {
+    headers: { Authorization: `Bearer ${env.GH_TOKEN}`, Accept: 'application/vnd.github+json', 'User-Agent': 'marineserver-bot' },
+  });
+  if (!r.ok) throw new Error(`GitHub ${r.status} while checking today's runs`);
+  return (await r.json()).workflow_runs.some((w) => w.display_title === 'german reel (daily)');
 }
 
 async function tg(env, method, body) {
@@ -62,7 +71,10 @@ export default {
     ctx.waitUntil(onUpdate(env, u).catch((e) => say(env, `⚠️ marineserver bot: ${e.message}`)));
     return new Response('ok');
   },
-  async scheduled(ev, env, ctx) {
-    ctx.waitUntil(dispatch(env, { mode: 'daily' }).catch((e) => say(env, `⚠️ The daily German reel didn't start: ${e.message}`)));
+  async scheduled(ev, env, ctx) {   // 09:00 UTC starts the reel; 09:20 UTC starts it only if today's hasn't started
+    ctx.waitUntil((async () => {
+      if (ev.cron !== '0 9 * * *' && await startedToday(env)) return;
+      await dispatch(env, { mode: 'daily' });
+    })().catch((e) => say(env, `⚠️ The daily German reel didn't start: ${e.message}`)));
   },
 };

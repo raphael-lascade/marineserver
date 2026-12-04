@@ -4,7 +4,7 @@ compatibility_date = "2026-11-01"
 workers_dev = true
 
 [triggers]
-crons = ["0 9 * * *"]   # 14:30 IST: the daily German reel
+crons = ["0 9 * * *", "20 9 * * *"]   # 14:30 IST: the daily German reel; 14:50 IST retry if it didn't start
 
 [vars]
 REPO = "raphael-lascade/marineserver"
