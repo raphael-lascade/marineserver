@@ -14,6 +14,7 @@ on:
       run_id: { description: 'fix/approve: the run that made the reel', required: false, type: string }
       slug: { description: 'fix/approve: the reel slug', required: false, type: string }
       notes: { description: 'fix: the user''s notes', required: false, type: string }
+run-name: german reel (${{ inputs.mode || 'daily' }}${{ inputs.slug && format(' {0}', inputs.slug) || '' }})
 
 permissions:
   actions: read                  # download the reel artifact of an earlier run
@@ -28,7 +29,26 @@ env:
   SLUG: ${{ inputs.slug }}
 
 jobs:
+  gate:                          # the cron below is only a backup: skip it when the bot's clock already started today's reel
+    runs-on: ubuntu-latest
+    outputs:
+      go: ${{ steps.g.outputs.go }}
+    steps:
+      - id: g
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          go=true
+          if [ "${{ github.event_name }}" = schedule ]; then
+            n=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/reel.yml/runs?event=workflow_dispatch&created=>=$(date -u +%F)" \
+                  -q '[.workflow_runs[] | select(.display_title == "german reel (daily)")] | length')
+            [ "${n:-0}" -gt 0 ] && go=false
+          fi
+          echo "go=$go" >> "$GITHUB_OUTPUT"; echo "go=$go"
+
   reel:
+    needs: gate
+    if: needs.gate.outputs.go == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 330
     steps:
