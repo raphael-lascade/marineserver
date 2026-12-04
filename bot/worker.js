@@ -38,7 +38,7 @@ async function onUpdate(env, u) {
       await say(env, `👍 ${slug}: queuing it on the Posting Hub (about 2 min).`);
     } else {
       await say(env, `✏️ ${slug}: reply to the message with the buttons and write your changes there.`,
-        { reply_to_message_id: cb.message.message_id });
+        { reply_parameters: { message_id: cb.message.message_id, allow_sending_without_reply: true } });
     }
     return;
   }
