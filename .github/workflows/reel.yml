@@ -66,7 +66,8 @@ jobs:
           sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg fonts-dejavu > /dev/null
           npm i -g @anthropic-ai/claude-code > /dev/null 2>&1
           npm i > /dev/null 2>&1 && npx playwright install --with-deps chromium > /dev/null 2>&1
-          pip install -q numpy soundfile edge-tts
+          (cd engine3d && npm i > /dev/null 2>&1 && node node_modules/playwright-core/cli.js install --with-deps chromium-headless-shell > /dev/null 2>&1)   # three.js + playwright-core and its own headless browser for the 3D renderer
+          pip install -q numpy scipy pillow soundfile edge-tts
           claude --version
 
       - name: The reel from the earlier run
