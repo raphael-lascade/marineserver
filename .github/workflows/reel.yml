@@ -40,7 +40,10 @@ jobs:
         run: |
           go=true
           if [ "${{ github.event_name }}" = schedule ]; then
-            n=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/reel.yml/runs?event=workflow_dispatch&created=>=$(date -u +%F)" \
+            # GitHub fires this cron hours late (00:45–02:22 UTC next day seen, 2026-12-12/14), so "today" is not enough:
+            # skip when the clock dispatched a daily run in the last 20 hours (skipped backups don't count: they show as runs too)
+            since=$(date -u -d '20 hours ago' +%FT%TZ)
+            n=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/reel.yml/runs?event=workflow_dispatch&created=>=$since&per_page=100" \
                   -q '[.workflow_runs[] | select(.display_title == "german reel (daily)")] | length')
             [ "${n:-0}" -gt 0 ] && go=false
           fi

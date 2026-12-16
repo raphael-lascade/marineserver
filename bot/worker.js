@@ -23,7 +23,7 @@ async function startedToday(env) {
     headers: { Authorization: `Bearer ${env.GH_TOKEN}`, Accept: 'application/vnd.github+json', 'User-Agent': 'marineserver-bot' },
   });
   if (!r.ok) throw new Error(`GitHub ${r.status} while checking today's runs`);
-  return (await r.json()).workflow_runs.some((w) => w.display_title === 'german reel (daily)');
+  return (await r.json()).workflow_runs.some((w) => w.display_title === 'german reel (daily)' && w.event === 'workflow_dispatch');   // a late backup cron that skipped also shows as a run
 }
 
 async function tg(env, method, body) {
