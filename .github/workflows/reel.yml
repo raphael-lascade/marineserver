@@ -1,7 +1,7 @@
 name: german reel
 # The daily German reel for @marineblick (test, 2026-12-03). The engine and stage instructions live in the private repo
 # marineserver-kit (checked out with a deploy key). One workflow, three modes:
-#   daily   → research → script → Christoph voice → film → sound → render → review → preview to Telegram (👍 / ✏️)
+#   daily   → research → script → Christoph voice → film (x-ray look, like @radar_marino) → sound → render → review → preview to Telegram (👍 / ✏️)
 #   fix     → the user's notes from Telegram, applied to the reel of run <run_id>, new preview
 #   approve → the reel of run <run_id> goes to the Posting Hub (mr-de); postman posts it at 23:30 IST
 #   preview → the finished reel of run <run_id> is sent to Telegram again (when its preview upload failed)
@@ -73,8 +73,7 @@ jobs:
         run: |
           sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg fonts-dejavu > /dev/null
           npm i -g @anthropic-ai/claude-code > /dev/null 2>&1
-          npm i > /dev/null 2>&1 && npx playwright install --with-deps chromium > /dev/null 2>&1
-          (cd engine3d && npm i > /dev/null 2>&1 && node node_modules/playwright-core/cli.js install --with-deps chromium-headless-shell > /dev/null 2>&1)   # three.js + playwright-core and its own headless browser for the 3D renderer
+          npm i > /dev/null 2>&1 && npx playwright install --with-deps chromium > /dev/null 2>&1   # headless Chromium renders the x-ray film (software WebGL)
           pip install -q numpy scipy pillow soundfile edge-tts
           claude --version
 
